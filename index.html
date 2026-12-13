@@ -324,6 +324,25 @@ select.fi{cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='
 .calc-status{font-size:11px;font-weight:600;padding:4px 10px;border-radius:20px;white-space:nowrap;margin-left:12px;flex-shrink:0}
 .calc-status.ok{background:var(--bg-success);color:var(--text-success)}
 .calc-status.no{background:var(--bg-danger);color:var(--text-danger)}
+.orc-item{border:1px solid var(--border-strong);border-radius:var(--radius);margin-bottom:14px;overflow:hidden;background:var(--surface)}
+.orc-item-hdr{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--surface-2);border-bottom:1px solid var(--border);font-size:13px;font-weight:600}
+.orc-item-body{padding:14px}
+.orc-sub-title{font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em;margin:4px 0 8px}
+.orc-ins{padding:10px 0;border-bottom:1px dashed var(--border)}
+.orc-ins-nome{font-size:13px;font-weight:500;margin-bottom:6px;overflow-wrap:anywhere}
+.orc-ins-prev{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.orc-ins-vals{display:grid;grid-template-columns:1.3fr 1fr 32px;gap:8px;align-items:end}
+.orc-un{font-size:12px;color:var(--text-muted);min-width:22px}
+.orc-un-inp{width:64px!important;flex-shrink:0}
+.orc-hint{font-size:11px;color:var(--text-secondary);margin-top:4px}
+.orc-up{color:var(--text-danger);font-weight:600}.orc-down{color:var(--text-success);font-weight:600}
+.orc-tag{font-size:10px;font-weight:600;padding:2px 7px;border-radius:20px;background:var(--surface-3);color:var(--text-secondary);white-space:nowrap}
+.orc-tag.prev{background:var(--bg-warning);color:var(--text-warning)}
+.orc-totais,.orc-resumo{background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius);padding:8px 12px}
+.orc-trow{display:flex;justify-content:space-between;gap:12px;font-size:13px;padding:4px 0}
+.orc-trow.strong{font-weight:600}
+.orc-trow.total{font-size:16px;font-weight:700;color:var(--text-accent);border-top:1px solid var(--border-strong);margin-top:6px;padding-top:8px}
+.orc-extra{display:flex;align-items:center;gap:8px;padding:6px 0}
 .calc-exp-btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;background:var(--surface);color:var(--text-primary);border:1px solid var(--border-strong);border-radius:var(--radius);font-size:12px;font-weight:500;cursor:pointer}
 .calc-total-item-qtd{font-weight:700;color:var(--text-accent);white-space:nowrap;margin-left:12px}
 .calc-total-item-alerta{font-size:11px;color:var(--text-danger);margin-left:6px;white-space:nowrap}
@@ -489,6 +508,7 @@ select.fi{cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='
       <span class="nav-group-label">Movimentação</span>
       <button class="nb" onclick="goMod('compras')" data-mod="compras"><i class="ti ti-shopping-cart"></i>Compras</button>
       <button class="nb" onclick="goMod('vendas')" data-mod="vendas"><i class="ti ti-receipt"></i>Vendas</button>
+      <button class="nb" onclick="goMod('orcamentos')" data-mod="orcamentos"><i class="ti ti-file-invoice"></i>Orçamentos</button>
       <button class="nb" onclick="goMod('financeiro')" data-mod="financeiro"><i class="ti ti-chart-bar"></i>Financeiro</button>
       <button class="nb" onclick="goMod('ajustes')" data-mod="ajustes"><i class="ti ti-adjustments"></i>Ajustes de Estoque</button>
     </div>
@@ -527,6 +547,15 @@ document.addEventListener('click', function(e){
   if(action==='del-ajuste')  { delAjuste(cod); }
   if(action==='ajuste-rapido'){ openFormAjuste(btn.dataset.tipo, cod, btn.dataset.voltar); }
   if(action==='export-estoque-csv'){ exportEstoqueCSV(); }
+  if(action==='new-orc')     { openFormOrc(null); }
+  if(action==='edit-orc')    { openFormOrc(cod); }
+  if(action==='dup-orc')     { openFormOrc(cod,true); }
+  if(action==='del-orc')     { delOrcamento(cod); }
+  if(action==='save-orc')    { saveOrcamento(); }
+  if(action==='orc-add-item'){ orcAddItem(btn.dataset.livre==='1'); }
+  if(action==='orc-del-item'){ if(confirm('Remover este item do orçamento?')){ orc.itens=orc.itens.filter(i=>i.uid!==btn.dataset.uid); renderOrcItens(); } }
+  if(action==='orc-add-ins') { const it=orcFind(btn.dataset.item); if(it){ it.insumos.push({uid:orcId(),tipo:btn.dataset.tipo,cod:'',nome:'',un:'',qtd:'',preco:'',ult:0}); renderOrcItens(); } }
+  if(action==='orc-del-ins') { const it=orcFind(btn.dataset.item); if(it){ it.insumos=it.insumos.filter(r=>r.uid!==btn.dataset.uid); renderOrcItens(); } }
   if(action==='export-calc-geral'){ exportCalcCSV('geral'); }
   if(action==='export-calc-receitas'){ exportCalcCSV('receitas'); }
   if(action==='edit-receita'){ openForm('receitas', cod); }
@@ -550,7 +579,7 @@ document.addEventListener('click', function(e){
 let currentMod='dashboard';
 let editId=null;
 
-const LABELS={dashboard:'Início',mp:'Insumos',produtos:'Produtos',clientes:'Clientes',fornecedores:'Fornecedores',compras:'Compras',vendas:'Vendas',receitas:'Receitas',producao:'Produção',financeiro:'Financeiro',relcli:'Relatório do Cliente',personalizados:'Personalizados',calculadora:'Calculadora de Lote',feira:'Checklist Feira',codificacao:'Codificação de Produtos',atribcod:'Atribuir Códigos aos Produtos',ajustes:'Ajustes de Estoque'};
+const LABELS={dashboard:'Início',mp:'Insumos',produtos:'Produtos',clientes:'Clientes',fornecedores:'Fornecedores',compras:'Compras',vendas:'Vendas',receitas:'Receitas',producao:'Produção',financeiro:'Financeiro',relcli:'Relatório do Cliente',personalizados:'Personalizados',calculadora:'Calculadora de Lote',feira:'Checklist Feira',codificacao:'Codificação de Produtos',atribcod:'Atribuir Códigos aos Produtos',ajustes:'Ajustes de Estoque',orcamentos:'Orçamentos'};
 
 function fmt$(v){return'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}
 function fmtD(d){if(!d)return'';try{const p=String(d).split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:d}catch(e){return d}}
@@ -590,6 +619,9 @@ async function loadAll(){
   if(!DB.CodEssencias) DB.CodEssencias=[];
   if(!DB.Codificacao) DB.Codificacao=[];
   if(!DB.AjustesEstoque) DB.AjustesEstoque=[];
+  if(!DB.Orcamentos) DB.Orcamentos=[];
+  if(!DB.OrcamentosItens) DB.OrcamentosItens=[];
+  if(!DB.OrcamentosInsumos) DB.OrcamentosInsumos=[];
   setConn('ok','Conectado');renderAlerts();return true;
 }
 
@@ -617,6 +649,7 @@ function render(){
   if(currentMod==='relmp'){renderRelMP(c);return;}
   if(currentMod==='personalizados'){renderPersonalizados(c);return;}
   if(currentMod==='ajustes'){renderAjustes(c);return;}
+  if(currentMod==='orcamentos'){renderOrcamentos(c);return;}
   if(currentMod==='calculadora'){renderCalculadora(c);return;}
   if(currentMod==='feira'){renderFeira(c);return;}
   if(currentMod==='receitas'){renderModReceitas(c);return;}
@@ -1910,6 +1943,297 @@ async function delAjuste(cod){
   const r=await api({action:'delete',sheet:'AjustesEstoque',cod:String(cod)});
   if(r.error){toast('Erro: '+r.error,'e');return;}
   toast('Ajuste excluído');await loadAll();goMod('ajustes');
+}
+
+// ===== ORÇAMENTOS =====
+// Estado do orçamento em edição (não é gravado até clicar em Salvar)
+let orc=null;
+let orcUid=0;
+const orcId=()=>'u'+(++orcUid);
+const orcNum=v=>{const n=parseFloat(String(v==null?'':v).replace(',','.'));return isNaN(n)?0:n;};
+const orcR2=v=>Math.round(Number(v||0)*100)/100;
+
+function orcClienteNome(o){
+  if(o.CodCliente){const c=(DB.Cliente||[]).find(x=>String(x.Cod)===String(o.CodCliente));if(c)return c.Nome;}
+  return o.ClienteNome||'Sem cliente';
+}
+
+function renderOrcamentos(c){
+  c.innerHTML=`<div style="display:flex;flex-direction:column;flex:1">
+    <div class="mod-header">
+      <div class="mod-title">Orçamentos</div>
+      <button class="btn-new" data-action="new-orc"><i class="ti ti-plus" style="font-size:14px"></i>Novo</button>
+    </div>
+    <div class="search-bar"><div class="search-wrap"><i class="ti ti-search"></i>
+      <input class="search-input" id="search-input" placeholder="Buscar por cliente ou nº..." oninput="filtrarOrcamentos(this.value)">
+    </div></div>
+    <div class="list-body" id="list-body">${listOrcamentos('')}</div>
+  </div>`;
+}
+function filtrarOrcamentos(q){
+  const b=document.getElementById('list-body');if(b)b.innerHTML=listOrcamentos(q.toLowerCase().trim());
+}
+function listOrcamentos(q){
+  const itens=DB.OrcamentosItens||[];
+  let list=(DB.Orcamentos||[]).slice().sort((a,b)=>String(b.Data||'').localeCompare(String(a.Data||''))||Number(b.Cod)-Number(a.Cod));
+  if(q)list=list.filter(o=>(orcClienteNome(o)+' '+o.Cod+' '+(o.Observacao||'')).toLowerCase().includes(q));
+  if(!list.length)return`<div class="empty-list"><i class="ti ti-file-invoice" style="font-size:36px;opacity:.2"></i><p>${q?'Nenhum orçamento encontrado.':'Nenhum orçamento ainda.<br>Clique em "Novo" para começar.'}</p></div>`;
+  return list.map(o=>{
+    const n=itens.filter(i=>String(i.CodOrcamento)===String(o.Cod)).length;
+    return`<div class="list-item">
+      <div class="li-av t"><i class="ti ti-file-invoice" style="font-size:16px"></i></div>
+      <div class="li-body"><div class="li-name">${esc(orcClienteNome(o))}</div>
+        <div class="li-sub">Orçamento #${o.Cod} · ${fmtD(o.Data)} · ${n} ${n===1?'item':'itens'}</div></div>
+      <div class="li-right">
+        <span class="badge-stock" title="Total do orçamento">${fmt$(o.Total)}</span>
+        <button class="bi" data-action="dup-orc" data-cod="${o.Cod}" title="Duplicar"><i class="ti ti-copy"></i></button>
+        <button class="bi" data-action="edit-orc" data-cod="${o.Cod}" title="Editar"><i class="ti ti-edit"></i></button>
+        <button class="bi" data-action="del-orc" data-cod="${o.Cod}" title="Excluir"><i class="ti ti-trash"></i></button>
+      </div></div>`;
+  }).join('');
+}
+
+function orcExtrasPadrao(){
+  return (custosExtras||[]).map(ce=>({nome:ce.nome,tipo:ce.tipo,valor:Number(ce.valor)||0,ativo:true}));
+}
+function orcInsumoDe(cod,qtd,preco){
+  const m=(DB.MateriaPrima||[]).find(x=>String(x.Cod)===String(cod))||{};
+  const u=ultimaCompraMP(cod);const ult=u?u.v:0;
+  return{uid:orcId(),tipo:'cad',cod:String(cod),nome:m.Item||('Insumo '+cod),un:m.Unidade||'',qtd:qtd,preco:preco==null?ult:preco,ult:ult};
+}
+
+// cod = orçamento existente; dup = true cria uma cópia nova a partir dele
+function openFormOrc(cod,dup){
+  orc={cod:null,data:today(),codCliente:'',clienteNome:'',obs:'',itens:[],extras:orcExtrasPadrao()};
+  if(cod){
+    const o=(DB.Orcamentos||[]).find(x=>String(x.Cod)===String(cod));
+    if(!o){toast('Orçamento não encontrado','e');return;}
+    orc.cod=dup?null:o.Cod;
+    orc.data=dup?today():String(o.Data||today()).slice(0,10);
+    orc.codCliente=o.CodCliente?String(o.CodCliente):'';
+    orc.clienteNome=o.ClienteNome||'';
+    orc.obs=o.Observacao||'';
+    try{const ex=JSON.parse(o.ExtrasJson||'null');if(Array.isArray(ex))orc.extras=ex;}catch(e){}
+    (DB.OrcamentosItens||[]).filter(i=>String(i.CodOrcamento)===String(o.Cod)).sort((a,b)=>Number(a.Item)-Number(b.Item)).forEach(i=>{
+      const ins=(DB.OrcamentosInsumos||[]).filter(r=>String(r.CodOrcamento)===String(o.Cod)&&String(r.Item)===String(i.Item))
+        .map(r=>r.CodInsumo!==''&&r.CodInsumo!=null
+          ?{uid:orcId(),tipo:'cad',cod:String(r.CodInsumo),nome:r.Descricao,un:r.Unidade||'',qtd:r.Quantidade,preco:r.ValorUnitario,ult:Number(r.ValorUltCompra)||0}
+          :{uid:orcId(),tipo:'prev',cod:'',nome:r.Descricao,un:r.Unidade||'',qtd:r.Quantidade,preco:r.ValorUnitario,ult:0});
+      orc.itens.push({uid:orcId(),livre:!i.CodProduto,codProduto:i.CodProduto?String(i.CodProduto):'',descricao:i.Descricao,qtd:i.Quantidade,insumos:ins});
+    });
+  }
+  const c=document.getElementById('main-content');
+  const cli=(DB.Cliente||[]).slice().sort((a,b)=>(a.Nome||'').localeCompare(b.Nome||'','pt'))
+    .map(x=>`<option value="${x.Cod}" ${String(orc.codCliente)===String(x.Cod)?'selected':''}>${esc(x.Nome)}</option>`).join('');
+  c.innerHTML=`<div style="display:flex;flex-direction:column;flex:1">
+    <div class="mod-header">
+      <button class="btn-back" onclick="goMod('orcamentos')"><i class="ti ti-arrow-left" style="font-size:18px"></i></button>
+      <div class="mod-title">${orc.cod?'Editar orçamento #'+orc.cod:(dup?'Novo orçamento (cópia)':'Novo orçamento')}</div>
+    </div>
+    <div class="form-view"><div class="form-scroll">
+      <div class="fsec">Cliente</div>
+      <div class="fg"><label class="fl">Cliente cadastrado</label>
+        <select class="fi" id="orc-cli" onchange="orcSetCliente(this.value)"><option value="">Cliente não cadastrado (digitar nome)</option>${cli}</select></div>
+      <div class="fg" id="orc-cli-nome-w" style="${orc.codCliente?'display:none':''}"><label class="fl">Nome do cliente *</label>
+        <input class="fi" id="orc-cli-nome" value="${esc(orc.clienteNome)}" oninput="orc.clienteNome=this.value" placeholder="Nome de quem pediu o orçamento"></div>
+      <div class="frow">
+        <div class="fg"><label class="fl">Data *</label><input class="fi" type="date" value="${esc(orc.data)}" oninput="orc.data=this.value"></div>
+        <div class="fg"><label class="fl">Observação</label><input class="fi" value="${esc(orc.obs)}" oninput="orc.obs=this.value" placeholder="Opcional"></div>
+      </div>
+      <div class="fsec">Itens do orçamento</div>
+      <div id="orc-itens"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+        <button type="button" class="calc-exp-btn" data-action="orc-add-item" data-livre="0"><i class="ti ti-plus" style="font-size:14px"></i>Item de produto cadastrado</button>
+        <button type="button" class="calc-exp-btn" data-action="orc-add-item" data-livre="1"><i class="ti ti-plus" style="font-size:14px"></i>Item livre (novo)</button>
+      </div>
+      <div class="fsec">Custos extras</div>
+      <div id="orc-extras"></div>
+      <div class="fsec">Resumo</div>
+      <div id="orc-resumo"></div>
+    </div>
+    <div class="form-footer">
+      <button class="btn-cancel" onclick="goMod('orcamentos')">Cancelar</button>
+      <button class="btn-save" data-action="save-orc"><i class="ti ti-check" style="font-size:14px"></i>Salvar orçamento</button>
+    </div></div>
+  </div>`;
+  if(!orc.itens.length)orcAddItem(false,true);
+  renderOrcItens();renderOrcExtras();
+}
+
+function orcSetCliente(v){
+  orc.codCliente=v;
+  const w=document.getElementById('orc-cli-nome-w');if(w)w.style.display=v?'none':'block';
+}
+
+function orcAddItem(livre,semRender){
+  orc.itens.push({uid:orcId(),livre:!!livre,codProduto:'',descricao:'',qtd:1,insumos:livre?[{uid:orcId(),tipo:'prev',cod:'',nome:'',un:'',qtd:'',preco:'',ult:0}]:[]});
+  if(!semRender)renderOrcItens();
+}
+function orcFind(uid){return orc.itens.find(i=>i.uid===uid);}
+
+function orcCalcItem(it){
+  const base=it.insumos.reduce((s,r)=>s+orcNum(r.qtd)*orcNum(r.preco),0);
+  let ext=0;
+  (orc.extras||[]).forEach(e=>{if(!e.ativo)return;ext+=e.tipo==='percentual'?base*(orcNum(e.valor)/100):orcNum(e.valor);});
+  const un=base+ext,q=orcNum(it.qtd);
+  return{base,ext,un,total:un*q};
+}
+
+function renderOrcItens(){
+  const box=document.getElementById('orc-itens');if(!box)return;
+  box.innerHTML=orc.itens.map((it,n)=>{
+    const insHTML=it.insumos.map(r=>{
+      if(r.tipo==='cad'&&!r.cod)return`<div class="orc-ins"><div style="display:flex;align-items:center;gap:8px"><div id="orc-sel-${r.uid}" style="flex:1"></div>
+        <button type="button" class="btn-rem" data-action="orc-del-ins" data-item="${it.uid}" data-uid="${r.uid}" title="Remover"><i class="ti ti-trash" style="font-size:16px"></i></button></div></div>`;
+      const nomeHTML=r.tipo==='cad'
+        ?`<div class="orc-ins-nome">${esc(r.nome)} <span class="orc-tag">cadastrado</span></div>`
+        :`<div class="orc-ins-prev"><input class="fi" placeholder="Nome do insumo (não cadastrado)" value="${esc(r.nome)}" oninput="orcSetIns('${it.uid}','${r.uid}','nome',this.value)">
+            <span class="orc-tag prev">previsto</span></div>`;
+      const unHTML=r.tipo==='cad'
+        ?`<span class="orc-un">${esc(r.un)}</span>`
+        :`<input class="fi orc-un-inp" placeholder="Un." value="${esc(r.un)}" oninput="orcSetIns('${it.uid}','${r.uid}','un',this.value)">`;
+      return`<div class="orc-ins">
+        ${nomeHTML}
+        <div class="orc-ins-vals">
+          <div><label class="fl">Qtd. por unidade</label><div style="display:flex;align-items:center;gap:6px"><input class="fi" type="number" min="0" step="0.001" inputmode="decimal" value="${esc(r.qtd)}" oninput="orcSetIns('${it.uid}','${r.uid}','qtd',this.value)">${unHTML}</div></div>
+          <div><label class="fl">Valor unit. (R$)</label><input class="fi" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(r.preco)}" oninput="orcSetIns('${it.uid}','${r.uid}','preco',this.value)"></div>
+          <button type="button" class="btn-rem" data-action="orc-del-ins" data-item="${it.uid}" data-uid="${r.uid}" title="Remover"><i class="ti ti-trash" style="font-size:16px"></i></button>
+        </div>
+        <div class="orc-hint" id="orc-h-${r.uid}"></div>
+      </div>`;
+    }).join('');
+    const prodHTML=it.livre
+      ?`<div class="fg"><label class="fl">Descrição do item *</label><input class="fi" value="${esc(it.descricao)}" oninput="orcFind('${it.uid}').descricao=this.value" placeholder="Ex: Vela especial 200g"></div>`
+      :`<div class="fg"><label class="fl">Produto *</label><div id="orc-prod-${it.uid}"></div></div>`;
+    return`<div class="orc-item">
+      <div class="orc-item-hdr"><span>Item ${n+1}${it.livre?' · livre':''}</span>
+        <button type="button" class="btn-rem" data-action="orc-del-item" data-uid="${it.uid}" title="Remover item"><i class="ti ti-trash" style="font-size:16px"></i></button></div>
+      <div class="orc-item-body">
+        ${prodHTML}
+        <div class="fg" style="max-width:200px"><label class="fl">Quantidade de unidades *</label>
+          <input class="fi" type="number" min="1" step="1" inputmode="numeric" value="${esc(it.qtd)}" oninput="orcFind('${it.uid}').qtd=this.value;orcUpdate()"></div>
+        <div class="orc-sub-title">Insumos (quantidade por 1 unidade)</div>
+        ${insHTML||'<div style="font-size:12px;color:var(--text-muted);padding:6px 0">Nenhum insumo ainda.</div>'}
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px">
+          <button type="button" class="calc-exp-btn" data-action="orc-add-ins" data-item="${it.uid}" data-tipo="cad"><i class="ti ti-plus" style="font-size:14px"></i>Insumo cadastrado</button>
+          <button type="button" class="calc-exp-btn" data-action="orc-add-ins" data-item="${it.uid}" data-tipo="prev"><i class="ti ti-plus" style="font-size:14px"></i>Insumo previsto</button>
+        </div>
+        <div class="orc-totais" id="orc-tot-${it.uid}"></div>
+      </div>
+    </div>`;
+  }).join('');
+  // selects pesquisáveis
+  orc.itens.forEach(it=>{
+    if(!it.livre){
+      criarSelectBusca('orc-prod-'+it.uid,prodOptsArray(),'Digite para buscar produto...',v=>{if(v)orcEscolheProduto(it.uid,v);});
+      const w=document.getElementById('orc-prod-'+it.uid);
+      if(w&&it.codProduto&&w._setValue)w._setValue(it.codProduto);
+      else if(w&&it.descricao&&!it.codProduto){const i=w.querySelector('input');if(i)i.value=it.descricao;}
+    }
+    it.insumos.forEach(r=>{
+      if(r.tipo==='cad'&&!r.cod){
+        criarSelectBusca('orc-sel-'+r.uid,mpOptsArray(),'Buscar insumo cadastrado...',v=>{if(v)orcEscolheInsumo(it.uid,r.uid,v);});
+      }
+    });
+  });
+  orcUpdate();
+}
+
+function orcEscolheProduto(uid,cod){
+  const it=orcFind(uid);if(!it)return;
+  if(String(it.codProduto)===String(cod))return;
+  const p=(DB.Produtos||[]).find(x=>String(x.Cod)===String(cod));
+  const rec=(DB.EngenhariaProduto||[]).filter(e=>String(e.CodProduto)===String(cod));
+  if(it.insumos.some(r=>orcNum(r.qtd)>0)&&!confirm('Trocar o produto substitui os insumos deste item pela receita cadastrada. Continuar?')){renderOrcItens();return;}
+  it.codProduto=String(cod);it.descricao=p?prodLabel(p):'Produto '+cod;
+  it.insumos=rec.map(e=>orcInsumoDe(e.CodInsumo,e.Quantidade,null));
+  if(!rec.length)toast('Esse produto não tem receita cadastrada — adicione os insumos abaixo');
+  renderOrcItens();
+}
+function orcEscolheInsumo(uid,ruid,cod){
+  const it=orcFind(uid);if(!it)return;
+  const i=it.insumos.findIndex(r=>r.uid===ruid);if(i<0)return;
+  const novo=orcInsumoDe(cod,'',null);novo.uid=ruid;
+  it.insumos[i]=novo;renderOrcItens();
+}
+function orcSetIns(uid,ruid,campo,v){
+  const it=orcFind(uid);if(!it)return;
+  const r=it.insumos.find(x=>x.uid===ruid);if(!r)return;
+  r[campo]=v;orcUpdate();
+}
+
+function renderOrcExtras(){
+  const box=document.getElementById('orc-extras');if(!box)return;
+  if(!orc.extras.length){box.innerHTML='<div style="font-size:13px;color:var(--text-muted)">Nenhum custo extra cadastrado (menu Custos Extras). O orçamento usa só o custo dos insumos.</div>';return;}
+  box.innerHTML='<div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">Aplicados a todos os itens. Desmarque ou altere o valor só neste orçamento.</div>'+
+    orc.extras.map((e,i)=>`<div class="orc-extra">
+      <label style="display:flex;align-items:center;gap:8px;flex:1;min-width:0;font-size:13px"><input type="checkbox" ${e.ativo?'checked':''} onchange="orc.extras[${i}].ativo=this.checked;orcUpdate()"><span style="overflow-wrap:anywhere">${esc(e.nome)}</span></label>
+      <input class="fi" type="number" min="0" step="0.01" inputmode="decimal" style="width:96px" value="${esc(e.valor)}" oninput="orc.extras[${i}].valor=this.value;orcUpdate()">
+      <span style="font-size:12px;color:var(--text-muted);width:50px">${e.tipo==='percentual'?'% s/ custo':'R$ /un'}</span>
+    </div>`).join('');
+}
+
+// Atualiza só os textos de valores (não recria campos, para não perder o foco ao digitar)
+function orcUpdate(){
+  let totalGeral=0;
+  orc.itens.forEach((it,n)=>{
+    const c=orcCalcItem(it);totalGeral+=c.total;
+    it.insumos.forEach(r=>{
+      const h=document.getElementById('orc-h-'+r.uid);if(!h)return;
+      const sub=orcNum(r.qtd)*orcNum(r.preco);
+      let t='Subtotal: <b>'+fmt$(sub)+'</b>';
+      if(r.tipo==='cad'&&r.ult>0&&String(r.preco)!==''){
+        const d=(orcNum(r.preco)-r.ult)/r.ult*100;
+        if(Math.abs(d)>=0.5)t+=' · última compra '+fmt$(r.ult)+' <span class="'+(d>0?'orc-up':'orc-down')+'">'+(d>0?'▲ +':'▼ ')+d.toFixed(1).replace('.',',')+'%</span>';
+        else t+=' · igual à última compra';
+      }else if(r.tipo==='cad'&&!(r.ult>0))t+=' · sem compra registrada';
+      h.innerHTML=t;
+    });
+    const el=document.getElementById('orc-tot-'+it.uid);
+    if(el)el.innerHTML=`<div class="orc-trow"><span>Custo dos insumos / un</span><span>${fmt$(c.base)}</span></div>
+      <div class="orc-trow"><span>Custos extras / un</span><span>${fmt$(c.ext)}</span></div>
+      <div class="orc-trow strong"><span>Custo unitário</span><span>${fmt$(c.un)}</span></div>
+      <div class="orc-trow strong"><span>Total do item (${orcNum(it.qtd)||0} un)</span><span>${fmt$(c.total)}</span></div>`;
+  });
+  const r=document.getElementById('orc-resumo');
+  if(r)r.innerHTML=`<div class="orc-resumo">`+orc.itens.map((it,n)=>{
+      const c=orcCalcItem(it);
+      return`<div class="orc-trow"><span style="overflow-wrap:anywhere">${n+1}. ${esc(it.descricao||'(sem descrição)')} — ${orcNum(it.qtd)||0} × ${fmt$(c.un)}</span><span>${fmt$(c.total)}</span></div>`;
+    }).join('')+`<div class="orc-trow total"><span>Total do orçamento</span><span>${fmt$(totalGeral)}</span></div></div>`;
+}
+
+async function saveOrcamento(){
+  const nome=(orc.codCliente?((DB.Cliente||[]).find(x=>String(x.Cod)===String(orc.codCliente))||{}).Nome:orc.clienteNome)||'';
+  if(!String(nome).trim()){toast('Informe o cliente','e');return;}
+  if(!orc.data){toast('Informe a data','e');return;}
+  if(!orc.itens.length){toast('Adicione pelo menos um item','e');return;}
+  const itens=[];let total=0;
+  for(let n=0;n<orc.itens.length;n++){
+    const it=orc.itens[n];
+    if(!String(it.descricao||'').trim()){toast('Item '+(n+1)+': informe o produto ou a descrição','e');return;}
+    if(orcNum(it.qtd)<=0){toast('Item '+(n+1)+': informe a quantidade','e');return;}
+    const ins=it.insumos.filter(r=>r.tipo==='cad'?!!r.cod:String(r.nome||'').trim()!=='');
+    for(const r of ins){
+      if(orcNum(r.qtd)<=0){toast('Item '+(n+1)+': informe a quantidade de "'+(r.nome||'insumo')+'"','e');return;}
+      if(String(r.preco)===''){toast('Item '+(n+1)+': informe o valor unitário de "'+(r.nome||'insumo')+'"','e');return;}
+    }
+    const c=orcCalcItem(Object.assign({},it,{insumos:ins}));total+=c.total;
+    itens.push({CodProduto:it.livre?'':it.codProduto,Descricao:it.descricao.trim(),Quantidade:orcNum(it.qtd),
+      CustoBase:orcR2(c.base),CustoExtras:orcR2(c.ext),CustoUnitario:orcR2(c.un),TotalItem:orcR2(c.total),
+      ins:ins.map(r=>[r.tipo==='cad'?r.cod:'',r.nome,r.un,orcNum(r.qtd),orcNum(r.preco),orcR2(r.ult||0)])});
+  }
+  const btn=document.querySelector('.btn-save');if(btn){btn.disabled=true;}
+  const r=await api({action:'saveOrcamento',data:{Cod:orc.cod||'',Data:orc.data,CodCliente:orc.codCliente||'',ClienteNome:String(nome).trim(),
+    Observacao:orc.obs||'',Total:orcR2(total),Extras:JSON.stringify(orc.extras.map(e=>({nome:e.nome,tipo:e.tipo,valor:orcNum(e.valor),ativo:!!e.ativo}))),itens}});
+  if(r.error){if(btn)btn.disabled=false;toast('Erro: '+r.error,'e');return;}
+  toast('Orçamento salvo!');await loadAll();goMod('orcamentos');
+}
+
+async function delOrcamento(cod){
+  if(!confirm('Excluir o orçamento #'+cod+'? Essa ação não pode ser desfeita.'))return;
+  const r=await api({action:'deleteOrcamento',cod:String(cod)});
+  if(r.error){toast('Erro: '+r.error,'e');return;}
+  toast('Orçamento excluído');await loadAll();goMod('orcamentos');
 }
 
 // ===== CALCULADORA DE LOTE =====
