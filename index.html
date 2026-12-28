@@ -566,6 +566,8 @@ document.addEventListener('click', function(e){
   if(action==='openEntregas'){ openEntregas(cod); }
   if(action==='del-rec')     { del(btn.dataset.sheet, cod, btn.dataset.mod); }
   if(action==='edit-rec')    { openForm(btn.dataset.mod, cod); }
+  if(action==='del-venda')   { delVenda(cod); }
+  if(action==='del-compra')  { delCompra(cod); }
   if(action==='novo-reg')    { openForm(currentMod, null); }
   if(action==='voltar')      { goMod(btn.dataset.mod); }
   if(action==='abrirRelCli') { abrirRelCliente(cod); }
@@ -840,7 +842,8 @@ function listCompras(){
           <div class="li-sub">NF ${esc(c.NF||'—')} · ${fmtD(c.DataEntrada)} · ${myIt.length} item(ns) · ${fmt$(total)}</div></div>
         <div class="li-right">
           <span class="badge ${c.StatusPagamento==='Pago'?'pago':'pendente'}">${c.StatusPagamento||'Pendente'}</span>
-          <button class="bi" data-action="del-rec" data-sheet="Compras" data-mod="compras" data-cod="${c.Cod}" title="Excluir"><i class="ti ti-trash"></i></button>
+          <button class="bi" data-action="edit-rec" data-mod="compras" data-cod="${c.Cod}" title="Editar compra"><i class="ti ti-edit"></i></button>
+          <button class="bi" data-action="del-compra" data-cod="${c.Cod}" title="Excluir compra"><i class="ti ti-trash"></i></button>
         </div></div>`
     };
   });
@@ -866,7 +869,8 @@ function listVendas(){
           <span class="badge ${eS}">${eL}</span>
         </div>
         <button class="bi" data-action="openEntregas" data-cod="${v.Cod}" title="Entregas"><i class="ti ti-package"></i></button>
-        <button class="bi" data-action="del-rec" data-sheet="Vendas" data-mod="vendas" data-cod="${v.Cod}" title="Excluir"><i class="ti ti-trash"></i></button>
+        <button class="bi" data-action="edit-rec" data-mod="vendas" data-cod="${v.Cod}" title="Editar venda"><i class="ti ti-edit"></i></button>
+        <button class="bi" data-action="del-venda" data-cod="${v.Cod}" title="Excluir venda"><i class="ti ti-trash"></i></button>
       </div>`
     };
   });
@@ -905,8 +909,32 @@ function openForm(mod,id){
     case 'produtos': c.innerHTML=frmProduto(id);break;
     case 'clientes': c.innerHTML=frmCliente(id);break;
     case 'fornecedores': c.innerHTML=frmFornecedor(id);break;
-    case 'compras': c.innerHTML=frmCompra();addItemCompra();break;
-    case 'vendas': c.innerHTML=frmVenda();addItemVenda();break;
+    case 'compras': c.innerHTML=frmCompra(id);
+      if(id){
+        const co=(DB.Compras||[]).find(x=>String(x.Cod)===String(id));
+        if(!co){toast('Compra não encontrada','e');goMod('compras');return;}
+        const set=(i,val)=>{const e=document.getElementById(i);if(e)e.value=val==null?'':val;};
+        set('f-co-forn',co.Fornecedor);set('f-co-nf',co.NF);set('f-co-dt',String(co.DataEntrada||'').slice(0,10));
+        set('f-co-st',co.StatusPagamento||'Pendente');
+        if(co.DataPagamento)set('f-co-dtpg',String(co.DataPagamento).slice(0,10));
+        (DB.ComprasItens||[]).filter(i=>String(i.CodCompra)===String(id)).forEach(i=>addItemCompra(i));
+        calcTotalC();
+      } else addItemCompra();
+      break;
+    case 'vendas': c.innerHTML=frmVenda(id);
+      if(id){
+        const v=(DB.Vendas||[]).find(x=>String(x.Cod)===String(id));
+        if(!v){toast('Venda não encontrada','e');goMod('vendas');return;}
+        const set=(i,val)=>{const e=document.getElementById(i);if(e)e.value=val==null?'':val;};
+        set('f-v-cli',v.CodCliente);set('f-v-dt',String(v.DataVenda||'').slice(0,10));set('f-v-vend',v.Vendedor);set('f-v-obs',v.Observacao);
+        const fp=document.getElementById('f-v-forma');
+        if(fp&&v.FormaPagamento&&![...fp.options].some(o=>o.value===v.FormaPagamento)){const o=document.createElement('option');o.textContent=v.FormaPagamento;fp.appendChild(o);}
+        set('f-v-forma',v.FormaPagamento);set('f-v-st',v.StatusPagamento||'Pendente');
+        if(v.DataPagamento)set('f-v-dtpg',String(v.DataPagamento).slice(0,10));
+        (DB.VendasItens||[]).filter(i=>String(i.CodVenda)===String(id)).forEach(i=>addItemVenda(i));
+        calcTotalV();
+      } else addItemVenda();
+      break;
     case 'receitas':
       c.innerHTML=frmReceita(id);
       criarSelectBusca('f-r-prod-wrap', prodOptsArray(), 'Digite para buscar produto...', function(val){
@@ -1088,9 +1116,9 @@ function frmFornecedor(id){
   </div></div>`;
 }
 
-function frmCompra(){
+function frmCompra(id){
   const forns=(DB.Fornecedor||[]).slice().sort((a,b)=>(a.Fornecedor||"").localeCompare(b.Fornecedor||"","pt")).map(f=>`<option value="${f.Cod}">${esc(f.Fornecedor)}</option>`).join('');
-  return frmHdr('compras','Nova compra')+`
+  return frmHdr('compras',id?'Editar compra #'+id:'Nova compra')+`
   <div class="form-view"><div class="form-scroll">
     <div class="fsec">Dados da nota</div>
     <div class="fg"><label class="fl">Fornecedor *</label><select class="fi" id="f-co-forn"><option value="">Selecione...</option>${forns}</select></div>
@@ -1116,13 +1144,13 @@ function frmCompra(){
   </div>
   <div class="form-footer">
     <button class="btn-cancel" onclick="goMod('compras')">Cancelar</button>
-    <button class="btn-save" onclick="saveCompra()"><i class="ti ti-check" style="font-size:14px"></i>Salvar compra</button>
+    <button class="btn-save" onclick="saveCompra()"><i class="ti ti-check" style="font-size:14px"></i>${id?'Salvar alterações':'Salvar compra'}</button>
   </div></div>`;
 }
 
-function frmVenda(){
+function frmVenda(id){
   const clis=(DB.Cliente||[]).slice().sort((a,b)=>(a.Nome||"").localeCompare(b.Nome||"","pt")).map(c=>`<option value="${c.Cod}">${esc(c.Nome)}</option>`).join('');
-  return frmHdr('vendas','Nova venda')+`
+  return frmHdr('vendas',id?'Editar venda #'+id:'Nova venda')+`
   <div class="form-view"><div class="form-scroll">
     <div class="fsec">Dados da venda</div>
     <div class="fg"><label class="fl">Cliente *</label><select class="fi" id="f-v-cli"><option value="">Selecione...</option>${clis}</select></div>
@@ -1152,7 +1180,7 @@ function frmVenda(){
   </div>
   <div class="form-footer">
     <button class="btn-cancel" onclick="goMod('vendas')">Cancelar</button>
-    <button class="btn-save" onclick="saveVenda()"><i class="ti ti-check" style="font-size:14px"></i>Salvar venda</button>
+    <button class="btn-save" onclick="saveVenda()"><i class="ti ti-check" style="font-size:14px"></i>${id?'Salvar alterações':'Salvar venda'}</button>
   </div></div>`;
 }
 
@@ -1204,7 +1232,7 @@ function frmProducao(){
 function mpOpts(){return(DB.MateriaPrima||[]).slice().sort((a,b)=>(a.Item||"").localeCompare(b.Item||"","pt")).map(m=>`<option value="${m.Cod}">${esc(m.Item)} (${esc(m.Unidade||'')})</option>`).join('')}
 function prodOpts(){return(DB.Produtos||[]).slice().sort((a,b)=>prodSortKey(a).localeCompare(prodSortKey(b),"pt")).map(p=>`<option value="${p.Cod}">${esc(prodLabel(p))}</option>`).join('')}
 
-function addItemCompra(){
+function addItemCompra(pre){
   const l=document.getElementById('co-itens');if(!l)return;
   const d=document.createElement('div');d.className='item-dyn';
   d.innerHTML=`<div class="item-sel fg" style="margin:0"><label class="fl">Insumo</label>
@@ -1215,6 +1243,13 @@ function addItemCompra(){
     <button class="btn-rem" onclick="this.closest('.item-dyn').remove();calcTotalC()" style="margin-bottom:3px"><i class="ti ti-trash" style="font-size:16px"></i></button>
   </div>`;
   l.appendChild(d);
+  if(pre){
+    const sel=d.querySelector('.ci-ins');
+    sel.value=String(pre.CodInsumo);
+    onSelectInsumoCompra(sel);
+    d.querySelector('.ci-qtd').value=pre.Quantidade;
+    d.querySelector('.ci-vun').value=pre.ValorUnitario;
+  }
 }
 
 function calcTotalC(){
@@ -1222,7 +1257,7 @@ function calcTotalC(){
   const el=document.getElementById('co-total');if(el)el.textContent='Total: '+fmt$(t);
 }
 
-function addItemVenda(){
+function addItemVenda(pre){
   const l=document.getElementById('v-itens');if(!l)return;
   const d=document.createElement('div');d.className='item-dyn';
   d.innerHTML=`<div class="item-sel fg" style="margin:0"><label class="fl">Produto</label>
@@ -1233,6 +1268,11 @@ function addItemVenda(){
     <button class="btn-rem" onclick="this.closest('.item-dyn').remove();calcTotalV()" style="margin-bottom:3px"><i class="ti ti-trash" style="font-size:16px"></i></button>
   </div>`;
   l.appendChild(d);
+  if(pre){
+    d.querySelector('.vi-prod').value=String(pre.CodProduto);
+    d.querySelector('.vi-qtd').value=pre.Quantidade;
+    d.querySelector('.vi-vun').value=pre.ValorUnitario;
+  }
 }
 
 function calcTotalV(){
@@ -1349,9 +1389,9 @@ async function saveCompra(){
   lockBtn('.btn-save','Salvando...');
   const forn=document.getElementById('f-co-forn').value;
   const dt=document.getElementById('f-co-dt').value;
-  if(!forn||!dt){toast('Informe fornecedor e data','e');return;}
+  if(!forn||!dt){unlockBtn('.btn-save');toast('Informe fornecedor e data','e');return;}
   const rows=document.querySelectorAll('#co-itens .item-dyn');
-  if(!rows.length){toast('Adicione pelo menos 1 item','e');return;}
+  if(!rows.length){unlockBtn('.btn-save');toast('Adicione pelo menos 1 item','e');return;}
   const itens=[];let ok=true;
   rows.forEach(r=>{
     const cod=r.querySelector('.ci-ins').value;
@@ -1361,20 +1401,21 @@ async function saveCompra(){
     const mp=(DB.MateriaPrima||[]).find(m=>String(m.Cod)===String(cod));
     itens.push({CodInsumo:cod,Quantidade:qtd,Unidade:mp?mp.Unidade:'',ValorUnitario:vun});
   });
-  if(!ok){toast('Preencha todos os campos dos itens','e');return;}
+  if(!ok){unlockBtn('.btn-save');toast('Preencha todos os campos dos itens','e');return;}
   const st=document.getElementById('f-co-st').value;
-  const r=await api({action:'createCompraCompleta',data:{Fornecedor:forn,NF:document.getElementById('f-co-nf').value,DataEntrada:dt,StatusPagamento:st,DataPagamento:st==='Pago'?document.getElementById('f-co-dtpg').value:'',itens}});
+  const compraEditada=editId;
+  const r=await api({action:compraEditada?'updateCompraCompleta':'createCompraCompleta',data:{Cod:compraEditada||undefined,Fornecedor:forn,NF:document.getElementById('f-co-nf').value,DataEntrada:dt,StatusPagamento:st,DataPagamento:st==='Pago'?document.getElementById('f-co-dtpg').value:'',itens}});
   if(r.error){unlockBtn('.btn-save');toast('Erro: '+r.error,'e');return;}
-  toast('Compra salva!');unlockBtn('.btn-save');await loadAll();goMod('compras');
+  toast(compraEditada?'Compra atualizada!':'Compra salva!');unlockBtn('.btn-save');await loadAll();goMod('compras');
 }
 
 async function saveVenda(){
   lockBtn('.btn-save','Salvando...');
   const cli=document.getElementById('f-v-cli').value;
   const dt=document.getElementById('f-v-dt').value;
-  if(!cli||!dt){toast('Informe cliente e data','e');return;}
+  if(!cli||!dt){unlockBtn('.btn-save');toast('Informe cliente e data','e');return;}
   const rows=document.querySelectorAll('#v-itens .item-dyn');
-  if(!rows.length){toast('Adicione pelo menos 1 item','e');return;}
+  if(!rows.length){unlockBtn('.btn-save');toast('Adicione pelo menos 1 item','e');return;}
   const itens=[];let ok=true;
   rows.forEach(r=>{
     const cod=r.querySelector('.vi-prod').value;
@@ -1383,11 +1424,12 @@ async function saveVenda(){
     if(!cod||!qtd||!vun)ok=false;
     itens.push({CodProduto:cod,Quantidade:qtd,ValorUnitario:vun});
   });
-  if(!ok){toast('Preencha todos os campos dos itens','e');return;}
+  if(!ok){unlockBtn('.btn-save');toast('Preencha todos os campos dos itens','e');return;}
   const st=document.getElementById('f-v-st').value;
-  const r=await api({action:'createVendaCompleta',data:{CodCliente:cli,DataVenda:dt,FormaPagamento:document.getElementById('f-v-forma').value,StatusPagamento:st,DataPagamento:st==='Pago'?document.getElementById('f-v-dtpg').value:'',Vendedor:document.getElementById('f-v-vend').value,Observacao:document.getElementById('f-v-obs').value,itens}});
+  const vendaEditada=editId;
+  const r=await api({action:vendaEditada?'updateVendaCompleta':'createVendaCompleta',data:{Cod:vendaEditada||undefined,CodCliente:cli,DataVenda:dt,FormaPagamento:document.getElementById('f-v-forma').value,StatusPagamento:st,DataPagamento:st==='Pago'?document.getElementById('f-v-dtpg').value:'',Vendedor:document.getElementById('f-v-vend').value,Observacao:document.getElementById('f-v-obs').value,itens}});
   if(r.error){unlockBtn('.btn-save');toast('Erro: '+r.error,'e');return;}
-  toast('Venda salva!');unlockBtn('.btn-save');await loadAll();goMod('vendas');
+  toast(vendaEditada?'Venda atualizada!':'Venda salva!');unlockBtn('.btn-save');await loadAll();goMod('vendas');
 }
 
 async function saveReceita(){
@@ -1428,6 +1470,24 @@ async function del(sheet,cod,mod){
   if(r.error){unlockBtn('.btn-save');toast('Erro: '+r.error,'e');return;}
   toast('Registro excluído');await loadAll();
   document.getElementById('list-body').innerHTML=renderListItems(mod,'');
+  const si=document.getElementById('search-input');if(si)si.value='';
+}
+
+async function delCompra(cod){
+  if(!confirm('Excluir a compra #'+cod+' e todos os seus itens?\n\nO estoque dos insumos dessa compra será reduzido e o histórico de preços deixa de considerá-la. Essa ação não pode ser desfeita.'))return;
+  const r=await api({action:'deleteCompra',cod:String(cod)});
+  if(r.error){toast('Erro: '+r.error,'e');return;}
+  toast('Compra excluída');await loadAll();
+  const lb=document.getElementById('list-body');if(lb)lb.innerHTML=renderListItems('compras','');
+  const si=document.getElementById('search-input');if(si)si.value='';
+}
+
+async function delVenda(cod){
+  if(!confirm('Excluir a venda #'+cod+' e todos os seus itens?\n\nOs produtos já entregues voltam para o estoque. Essa ação não pode ser desfeita.'))return;
+  const r=await api({action:'deleteVenda',cod:String(cod)});
+  if(r.error){toast('Erro: '+r.error,'e');return;}
+  toast('Venda excluída');await loadAll();
+  const lb=document.getElementById('list-body');if(lb)lb.innerHTML=renderListItems('vendas','');
   const si=document.getElementById('search-input');if(si)si.value='';
 }
 
