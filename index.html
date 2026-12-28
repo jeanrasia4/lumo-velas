@@ -482,7 +482,7 @@ select.fi{cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='
   <div class="topbar">
     <div class="brand">
       <div class="brand-icon">🕯️</div>
-      <div><div class="brand-name">Lumo Velas Aromáticas</div><div class="brand-sub">Sistema de gestão</div></div>
+      <div><div class="brand-name">Lumo Velas Aromáticas</div><div class="brand-sub">Sistema de gestão · <span id="app-ver"></span></div></div>
     </div>
     <div class="conn"><span class="dot spin" id="sdot"></span><span id="stxt">Conectando...</span></div>
   </div>
@@ -581,7 +581,9 @@ document.addEventListener('click', function(e){
 let currentMod='dashboard';
 let editId=null;
 
-const LABELS={dashboard:'Início',mp:'Insumos',produtos:'Produtos',clientes:'Clientes',fornecedores:'Fornecedores',compras:'Compras',vendas:'Vendas',receitas:'Receitas',producao:'Produção',financeiro:'Financeiro',relcli:'Relatório do Cliente',personalizados:'Personalizados',calculadora:'Calculadora de Lote',feira:'Checklist Feira',codificacao:'Codificação de Produtos',atribcod:'Atribuir Códigos aos Produtos',ajustes:'Ajustes de Estoque',orcamentos:'Orçamentos'};
+const APP_VERSION='28/12/2026 16:50';
+document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('app-ver');if(e)e.textContent='v. '+APP_VERSION});
+const LABELS={auditoria:'Verificar dados',dashboard:'Início',mp:'Insumos',produtos:'Produtos',clientes:'Clientes',fornecedores:'Fornecedores',compras:'Compras',vendas:'Vendas',receitas:'Receitas',producao:'Produção',financeiro:'Financeiro',relcli:'Relatório do Cliente',personalizados:'Personalizados',calculadora:'Calculadora de Lote',feira:'Checklist Feira',codificacao:'Codificação de Produtos',atribcod:'Atribuir Códigos aos Produtos',ajustes:'Ajustes de Estoque',orcamentos:'Orçamentos'};
 
 function fmt$(v){return'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}
 function fmtD(d){if(!d)return'';try{const p=String(d).split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:d}catch(e){return d}}
@@ -652,6 +654,7 @@ function render(){
   if(currentMod==='personalizados'){renderPersonalizados(c);return;}
   if(currentMod==='ajustes'){renderAjustes(c);return;}
   if(currentMod==='orcamentos'){renderOrcamentos(c);return;}
+  if(currentMod==='auditoria'){renderAuditoria(c);return;}
   if(currentMod==='calculadora'){renderCalculadora(c);return;}
   if(currentMod==='feira'){renderFeira(c);return;}
   if(currentMod==='receitas'){renderModReceitas(c);return;}
@@ -719,7 +722,7 @@ function renderDash(){
     </div>
     <div class="dash-sec-title">Alertas de estoque</div>
     ${alertsHTML}
-    <div style="margin-top:20px;text-align:right"><button class="url-change" onclick="resetURL()">Trocar URL da planilha</button></div>
+    <div style="margin-top:20px;text-align:right;display:flex;flex-direction:column;gap:6px;align-items:flex-end"><span style="font-size:12px;color:var(--text-muted)">Última atualização do app: ${APP_VERSION}</span><button class="url-change" onclick="goMod('auditoria')">Verificar dados (vendas/compras)</button><button class="url-change" onclick="resetURL()">Trocar URL da planilha</button></div>
   </div>`;
 }
 
@@ -2633,6 +2636,34 @@ function mpOptsArray(){
   return (DB.MateriaPrima||[]).slice()
     .sort((a,b)=>(a.Item||'').localeCompare(b.Item||'','pt'))
     .map(m=>({value:String(m.Cod),label:m.Item+(m.Unidade?' ('+m.Unidade+')':'')}));
+}
+
+async function renderAuditoria(c){
+  c.innerHTML='<div style="padding:16px"><div class="empty">Verificando...</div></div>';
+  const r=await api({action:'auditarItens'});
+  if(r.error){c.innerHTML='<div style="padding:16px">Erro: '+esc(r.error)+'</div>';return;}
+  const nomeProd=cod=>{const p=(DB.Produtos||[]).find(x=>String(x.Cod)===String(cod));return p?prodLabel(p):'Produto '+cod};
+  const nomeIns=cod=>{const m=(DB.MateriaPrima||[]).find(x=>String(x.Cod)===String(cod));return m?(m.Item||('Insumo '+cod)):'Insumo '+cod};
+  const bloco=(g,tipo)=>{
+    let h='<div class="card" style="margin-bottom:12px"><div style="font-weight:600;margin-bottom:6px">'+(tipo==='vendas'?'Vendas':'Compras')+'</div>';
+    if(!g.suspeitas.length&&!g.duplicados.length) h+='<div style="color:var(--text-muted);font-size:13px">Nenhum problema encontrado.</div>';
+    g.suspeitas.forEach(s=>{
+      h+='<div style="border-top:1px solid var(--border,#ddd);padding:10px 0"><div style="font-weight:600">'+(tipo==='vendas'?'Venda':'Compra')+' nº '+esc(s.cod)+' — itens em mais de um bloco</div>';
+      s.blocos.forEach((b,i)=>{
+        const ult=i===s.blocos.length-1;
+        h+='<div style="font-size:12px;margin:6px 0 2px;color:var(--text-muted)">Linhas '+b.de+'–'+b.ate+' da planilha · '+(ult?'provável lançamento real':'provável sobra de venda/compra excluída')+'</div>';
+        b.itens.forEach(it=>{
+          const nm=tipo==='vendas'?nomeProd(it.CodProduto):nomeIns(it.CodInsumo);
+          h+='<div style="font-size:13px">• '+esc(nm)+' — qtd '+esc(it.Quantidade)+' · '+fmt$(it.ValorTotal)+'</div>';
+        });
+      });
+      h+='<button class="btn btn-sec" style="margin-top:8px" data-action="edit-rec" data-mod="'+tipo+'" data-cod="'+esc(s.cod)+'">Abrir para corrigir</button></div>';
+    });
+    if(g.duplicados.length) h+='<div style="font-size:13px;margin-top:8px">Códigos repetidos no cabeçalho: '+g.duplicados.map(esc).join(', ')+'</div>';
+    if(g.orfas) h+='<div style="font-size:12px;color:var(--text-muted);margin-top:8px">'+g.orfas+' linha(s) de itens sem '+(tipo==='vendas'?'venda':'compra')+' (sobras antigas; inofensivas, ignoradas pelo sistema).</div>';
+    return h+'</div>';
+  };
+  c.innerHTML='<div style="padding:16px"><div style="font-size:13px;color:var(--text-muted);margin-bottom:12px">A análise é uma pista ("provável"): confirme com o que você realmente vendeu/comprou. Para corrigir, abra o registro e remova os itens a mais.</div>'+bloco(r.vendas,'vendas')+bloco(r.compras,'compras')+'</div>';
 }
 function prodLabel(p){
   if(!p) return '';
